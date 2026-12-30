@@ -215,8 +215,8 @@ header .badge::before {
   border-radius: var(--radius-sm);
   overflow: hidden;
   position: relative;
-  height: 80px;
-  background: rgba(0, 0, 0, 0.3);
+  height: 160px;
+  background: rgba(0, 0, 0, 0.5);
   border: 1px solid var(--line);
 }
 
@@ -227,19 +227,8 @@ header .badge::before {
 }
 
 .visualizer-container .viz-label {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 12px;
-  color: var(--faint);
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  pointer-events: none;
-  transition: opacity 0.3s;
+  display: none;
 }
-
-.visualizer-container.active .viz-label { opacity: 0; }
 
 /* -- Record Section -- */
 .record-section {

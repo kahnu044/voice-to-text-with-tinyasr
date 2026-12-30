@@ -391,7 +391,19 @@ function closeMic(m) {
 // Audio Spectrum Visualizer
 // ============================================================
 
-/** Audio visualizer state */
+// ============================================================
+// FL Studio-Style Audio Spectrum Visualizer
+//
+// Features:
+//   - Mirrored bars (up + down from center line)
+//   - Rainbow gradient across bars (purple > pink > orange > yellow > green > cyan)
+//   - Bars react to voice frequency and amplitude
+//   - Floating particles that respond to audio energy
+//   - Center waveform oscilloscope line
+//   - Glow / neon effects on every bar
+//   - Smooth idle animation when not recording
+// ============================================================
+
 const vizCanvas = $("visualizer");
 const vizCtx = vizCanvas.getContext("2d");
 const vizContainer = $("vizContainer");
@@ -400,7 +412,11 @@ let vizAnimId = null;
 let vizAudioCtx = null;
 let vizPhase = 0;
 
-/** Fit the canvas pixel buffer to the container's CSS size. */
+// Particle system
+const particles = [];
+const MAX_PARTICLES = 80;
+
+/** Fit canvas pixel buffer to container. */
 function vizResize() {
   const dpr = window.devicePixelRatio || 1;
   const rect = vizContainer.getBoundingClientRect();
@@ -408,24 +424,91 @@ function vizResize() {
   vizCanvas.height = Math.round(rect.height * dpr);
 }
 
-/** Compute the neon color for a bar at position t (0..1). */
-function vizColor(t, alpha) {
-  let r, g, b;
-  if (t < 0.5) {
-    const p = t * 2;
-    r = Math.round(p * 179);
-    g = Math.round(229 - p * 93);
-    b = 255;
-  } else {
-    const p = (t - 0.5) * 2;
-    r = Math.round(179 + p * 76);
-    g = Math.round(136 - p * 72);
-    b = Math.round(255 - p * 126);
-  }
-  return `rgba(${r},${g},${b},${alpha})`;
+/**
+ * Rainbow color based on position (0..1).
+ * Maps: purple -> pink -> orange -> yellow -> green -> cyan -> purple
+ * Matches the FL Studio style spectrum look.
+ */
+function rainbowColor(t) {
+  // HSL-like rainbow: rotate hue from 280 (purple) through 0 (red), 60 (yellow), 120 (green), 180 (cyan)
+  const hue = (280 + t * 360) % 360;
+  const s = 100, l = 55;
+  return `hsl(${hue}, ${s}%, ${l}%)`;
 }
 
-/** Main render loop: draws spectrum bars when recording, idle wave otherwise. */
+function rainbowRGB(t) {
+  const hue = (280 + t * 360) % 360;
+  const c = 1, x = 1 - Math.abs((hue / 60) % 2 - 1), m = 0.1;
+  let r = 0, g = 0, b = 0;
+  if (hue < 60)       { r = c; g = x; b = 0; }
+  else if (hue < 120) { r = x; g = c; b = 0; }
+  else if (hue < 180) { r = 0; g = c; b = x; }
+  else if (hue < 240) { r = 0; g = x; b = c; }
+  else if (hue < 300) { r = x; g = 0; b = c; }
+  else                { r = c; g = 0; b = x; }
+  return {
+    r: Math.round((r + m) * 230),
+    g: Math.round((g + m) * 230),
+    b: Math.round((b + m) * 230)
+  };
+}
+
+/** Spawn a particle near a bar. */
+function spawnParticle(x, y, color, energy) {
+  if (particles.length >= MAX_PARTICLES) return;
+  particles.push({
+    x, y,
+    vx: (Math.random() - 0.5) * 2 * energy,
+    vy: -(Math.random() * 2 + 0.5) * energy,
+    life: 1,
+    decay: 0.01 + Math.random() * 0.02,
+    size: 1 + Math.random() * 2.5,
+    color
+  });
+}
+
+/** Update and draw particles. */
+function drawParticles(w, h) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.02; // slight gravity
+    p.life -= p.decay;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+
+    const { r, g, b } = p.color;
+    vizCtx.beginPath();
+    vizCtx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+    vizCtx.fillStyle = `rgba(${r},${g},${b},${p.life * 0.8})`;
+    vizCtx.shadowBlur = 6;
+    vizCtx.shadowColor = `rgba(${r},${g},${b},${p.life * 0.5})`;
+    vizCtx.fill();
+  }
+  vizCtx.shadowBlur = 0;
+}
+
+/** Draw the center waveform oscilloscope line. */
+function drawWaveform(w, h, timeData) {
+  const midY = h / 2;
+  vizCtx.beginPath();
+  vizCtx.lineWidth = 1.5 * (window.devicePixelRatio || 1);
+  vizCtx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+  vizCtx.shadowBlur = 6;
+  vizCtx.shadowColor = "rgba(255, 255, 255, 0.3)";
+
+  const sliceW = w / timeData.length;
+  for (let i = 0; i < timeData.length; i++) {
+    const v = (timeData[i] / 128.0) - 1;
+    const y = midY + v * h * 0.15;
+    if (i === 0) vizCtx.moveTo(0, y);
+    else vizCtx.lineTo(i * sliceW, y);
+  }
+  vizCtx.stroke();
+  vizCtx.shadowBlur = 0;
+}
+
+/** Main render loop. */
 function vizDraw() {
   vizAnimId = requestAnimationFrame(vizDraw);
 
@@ -433,63 +516,132 @@ function vizDraw() {
   const h = vizCanvas.height;
   if (w === 0 || h === 0) { vizResize(); return; }
 
+  const dpr = window.devicePixelRatio || 1;
   vizCtx.clearRect(0, 0, w, h);
 
-  const barCount = 64;
+  const midY = h / 2;
+  const barCount = 80;
   const barW = w / barCount;
-  const gap = 2 * (window.devicePixelRatio || 1);
+  const gap = 1.5 * dpr;
 
   if (vizAnalyser) {
-    // Live spectrum from microphone
+    // === LIVE RECORDING MODE ===
     const bufLen = vizAnalyser.frequencyBinCount;
-    const data = new Uint8Array(bufLen);
-    vizAnalyser.getByteFrequencyData(data);
+    const freqData = new Uint8Array(bufLen);
+    const timeData = new Uint8Array(vizAnalyser.fftSize);
+    vizAnalyser.getByteFrequencyData(freqData);
+    vizAnalyser.getByteTimeDomainData(timeData);
+
+    // Compute overall energy for particle spawning
+    let totalEnergy = 0;
+    for (let i = 0; i < bufLen; i++) totalEnergy += freqData[i];
+    totalEnergy /= (bufLen * 255);
 
     for (let i = 0; i < barCount; i++) {
-      const di = Math.floor(i * bufLen / barCount);
-      const val = data[di] / 255;
-      const barH = val * h * 0.88 + 1;
+      // Map bar index to frequency bin (logarithmic-ish for better low-freq detail)
+      const fi = Math.floor(Math.pow(i / barCount, 1.5) * bufLen);
+      const val = freqData[Math.min(fi, bufLen - 1)] / 255;
       const t = i / barCount;
+
+      // Bar height from center (mirrored up and down)
+      const maxH = midY * 0.9;
+      const barH = val * maxH;
+
       const x = i * barW + gap / 2;
       const bw = barW - gap;
+      const col = rainbowRGB(t);
 
       // Glow
-      vizCtx.shadowBlur = (6 + val * 14) * (window.devicePixelRatio || 1);
-      vizCtx.shadowColor = vizColor(t, 0.4 + val * 0.4);
+      vizCtx.shadowBlur = (4 + val * 18) * dpr;
+      vizCtx.shadowColor = `rgba(${col.r},${col.g},${col.b},${0.3 + val * 0.5})`;
 
-      // Bar
-      vizCtx.fillStyle = vizColor(t, 0.5 + val * 0.5);
-      vizCtx.fillRect(x, h - barH, bw, barH);
+      // Upper bar (goes up from center)
+      vizCtx.fillStyle = `rgba(${col.r},${col.g},${col.b},${0.5 + val * 0.5})`;
+      vizCtx.fillRect(x, midY - barH, bw, barH);
 
-      // Bright top cap
+      // Lower bar (mirrored down from center)
+      vizCtx.fillRect(x, midY, bw, barH);
+
+      // Bright caps at the tips
       vizCtx.shadowBlur = 0;
-      vizCtx.fillStyle = vizColor(t, 0.6 + val * 0.4);
-      vizCtx.fillRect(x, h - barH, bw, Math.max(2, 2 * (window.devicePixelRatio || 1)));
+      const capH = Math.max(2, 2 * dpr);
+      vizCtx.fillStyle = `rgba(${Math.min(255, col.r + 60)},${Math.min(255, col.g + 60)},${Math.min(255, col.b + 60)},${0.7 + val * 0.3})`;
+      vizCtx.fillRect(x, midY - barH - capH, bw, capH);
+      vizCtx.fillRect(x, midY + barH, bw, capH);
+
+      // Spawn particles on high energy bars
+      if (val > 0.5 && Math.random() < val * 0.3) {
+        spawnParticle(x + bw / 2, midY - barH, col, val);
+        if (Math.random() < 0.3) spawnParticle(x + bw / 2, midY + barH, col, val);
+      }
     }
-    vizCtx.shadowBlur = 0;
+
+    // Draw floating particles
+    drawParticles(w, h);
+
+    // Draw center waveform line
+    drawWaveform(w, h, timeData);
+
+    // Faint center line
+    vizCtx.strokeStyle = `rgba(255,255,255,0.06)`;
+    vizCtx.lineWidth = 1;
+    vizCtx.beginPath();
+    vizCtx.moveTo(0, midY);
+    vizCtx.lineTo(w, midY);
+    vizCtx.stroke();
 
   } else {
-    // Idle wave animation
-    vizPhase += 0.025;
+    // === IDLE MODE: animated breathing spectrum ===
+    vizPhase += 0.018;
+
     for (let i = 0; i < barCount; i++) {
-      const wave1 = Math.sin(vizPhase + i * 0.12) * 0.5 + 0.5;
-      const wave2 = Math.sin(vizPhase * 0.7 + i * 0.08 + 1.5) * 0.5 + 0.5;
-      const wave = (wave1 + wave2) / 2;
-      const barH = wave * h * 0.4 + 2;
       const t = i / barCount;
+
+      // Multiple layered sine waves for organic breathing motion
+      const wave1 = Math.sin(vizPhase * 1.0 + i * 0.1) * 0.5 + 0.5;
+      const wave2 = Math.sin(vizPhase * 0.6 + i * 0.07 + 2.0) * 0.5 + 0.5;
+      const wave3 = Math.sin(vizPhase * 1.4 + i * 0.18 + 4.0) * 0.5 + 0.5;
+      const wave4 = Math.sin(vizPhase * 0.3 + i * 0.04) * 0.5 + 0.5;
+      const wave = wave1 * 0.35 + wave2 * 0.25 + wave3 * 0.2 + wave4 * 0.2;
+
+      // Center-biased: bars taller in the middle, tapering at edges
+      const center = 1 - Math.pow(Math.abs(t - 0.5) * 2, 0.8);
+      const centerBias = 0.15 + center * 0.85;
+      const barH = wave * midY * 0.7 * centerBias + 2;
+
       const x = i * barW + gap / 2;
       const bw = barW - gap;
-      const alpha = 0.12 + wave * 0.22;
+      const col = rainbowRGB(t);
+      const alpha = (0.2 + wave * 0.35) * centerBias;
 
-      vizCtx.fillStyle = vizColor(t, alpha);
-      vizCtx.fillRect(x, h - barH, bw, barH);
+      // Subtle glow on idle bars
+      vizCtx.shadowBlur = 4 * dpr;
+      vizCtx.shadowColor = `rgba(${col.r},${col.g},${col.b},${alpha * 0.4})`;
+
+      // Upper bar
+      vizCtx.fillStyle = `rgba(${col.r},${col.g},${col.b},${alpha})`;
+      vizCtx.fillRect(x, midY - barH, bw, barH);
+
+      // Lower bar (mirror)
+      vizCtx.fillRect(x, midY, bw, barH);
     }
+
+    vizCtx.shadowBlur = 0;
+
+    // Faint center line
+    vizCtx.strokeStyle = `rgba(255,255,255,0.06)`;
+    vizCtx.lineWidth = 1;
+    vizCtx.beginPath();
+    vizCtx.moveTo(0, midY);
+    vizCtx.lineTo(w, midY);
+    vizCtx.stroke();
   }
 }
 
 /**
  * Start the live audio spectrum visualizer.
- * Taps into the microphone stream with an AnalyserNode.
+ * Creates an AnalyserNode from the microphone stream for
+ * both frequency and time-domain (waveform) data.
  */
 function startVisualizer(stream) {
   stopVisualizer();
@@ -497,11 +649,14 @@ function startVisualizer(stream) {
 
   vizAudioCtx = new AudioContext();
   vizAnalyser = vizAudioCtx.createAnalyser();
-  vizAnalyser.fftSize = 256;
-  vizAnalyser.smoothingTimeConstant = 0.82;
+  vizAnalyser.fftSize = 512;
+  vizAnalyser.smoothingTimeConstant = 0.78;
+  vizAnalyser.minDecibels = -85;
+  vizAnalyser.maxDecibels = -10;
 
   const source = vizAudioCtx.createMediaStreamSource(stream);
   source.connect(vizAnalyser);
+  particles.length = 0;
 }
 
 /** Stop the live visualizer and return to idle animation. */
@@ -512,6 +667,7 @@ function stopVisualizer() {
     vizAudioCtx = null;
     vizAnalyser = null;
   }
+  particles.length = 0;
 }
 
 // Initialize: size the canvas and start the render loop

@@ -268,31 +268,15 @@ function vizResize() {
   vizCanvas.height = Math.round(rect.height * dpr);
 }
 
-function rainbowRGB(t) {
-  const hue = (280 + t * 360) % 360;
-  const c = 1, x = 1 - Math.abs((hue / 60) % 2 - 1), m = 0.1;
-  let r = 0, g = 0, b = 0;
-  if (hue < 60)       { r = c; g = x; }
-  else if (hue < 120) { r = x; g = c; }
-  else if (hue < 180) { g = c; b = x; }
-  else if (hue < 240) { g = x; b = c; }
-  else if (hue < 300) { r = x; b = c; }
-  else                { r = c; b = x; }
-  return { r: Math.round((r + m) * 230), g: Math.round((g + m) * 230), b: Math.round((b + m) * 230) };
+/** Blue waveform color with intensity variation. */
+function waveColor(val) {
+  // Low energy: dark blue, high energy: bright cyan-blue
+  const r = Math.round(30 + val * 50);
+  const g = Math.round(100 + val * 120);
+  const b = Math.round(200 + val * 55);
+  return { r, g, b };
 }
 
-// Particles
-const particles = [];
-function spawnParticle(x, y, col, energy) {
-  if (particles.length >= 60) return;
-  particles.push({
-    x, y,
-    vx: (Math.random() - 0.5) * 2.5 * energy,
-    vy: -(Math.random() * 2 + 0.5) * energy,
-    life: 1, decay: 0.015 + Math.random() * 0.02,
-    size: 1 + Math.random() * 2, color: col
-  });
-}
 
 function vizDraw() {
   if (!vizAnalyser) return;
@@ -314,58 +298,38 @@ function vizDraw() {
   const barW = w / barCount;
   const gap = 1.5 * dpr;
 
-  // Mirrored spectrum bars
+  // Mirrored blue spectrum bars
   for (let i = 0; i < barCount; i++) {
     const fi = Math.floor(Math.pow(i / barCount, 1.4) * bufLen);
     const val = freqData[Math.min(fi, bufLen - 1)] / 255;
-    const t = i / barCount;
     const maxH = midY * 0.88;
     const barH = val * maxH + 1;
     const x = i * barW + gap / 2;
     const bw = barW - gap;
-    const col = rainbowRGB(t);
+    const col = waveColor(val);
 
-    vizCtx.shadowBlur = (4 + val * 16) * dpr;
-    vizCtx.shadowColor = `rgba(${col.r},${col.g},${col.b},${0.3 + val * 0.5})`;
-    vizCtx.fillStyle = `rgba(${col.r},${col.g},${col.b},${0.5 + val * 0.5})`;
+    // Glow
+    vizCtx.shadowBlur = (3 + val * 14) * dpr;
+    vizCtx.shadowColor = `rgba(${col.r},${col.g},${col.b},${0.25 + val * 0.45})`;
+
+    // Bars (up + down from center)
+    vizCtx.fillStyle = `rgba(${col.r},${col.g},${col.b},${0.45 + val * 0.55})`;
     vizCtx.fillRect(x, midY - barH, bw, barH);
-    vizCtx.fillRect(x, midY, bw, barH);
+    vizCtx.fillRect(x, midY + 1, bw, barH);
 
+    // Bright tip caps
     vizCtx.shadowBlur = 0;
-    const capH = Math.max(2, 2 * dpr);
-    vizCtx.fillStyle = `rgba(${Math.min(255, col.r + 60)},${Math.min(255, col.g + 60)},${Math.min(255, col.b + 60)},${0.7 + val * 0.3})`;
+    const capH = Math.max(1.5, 1.5 * dpr);
+    vizCtx.fillStyle = `rgba(${Math.min(255, col.r + 80)},${Math.min(255, col.g + 60)},${Math.min(255, col.b + 30)},${0.6 + val * 0.4})`;
     vizCtx.fillRect(x, midY - barH - capH, bw, capH);
-    vizCtx.fillRect(x, midY + barH, bw, capH);
-
-    if (val > 0.45 && Math.random() < val * 0.25) spawnParticle(x + bw / 2, midY - barH, col, val);
+    vizCtx.fillRect(x, midY + barH + 1, bw, capH);
   }
 
-  // Particles
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const p = particles[i];
-    p.x += p.vx; p.y += p.vy; p.vy += 0.03; p.life -= p.decay;
-    if (p.life <= 0) { particles.splice(i, 1); continue; }
-    vizCtx.beginPath();
-    vizCtx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
-    vizCtx.fillStyle = `rgba(${p.color.r},${p.color.g},${p.color.b},${p.life * 0.7})`;
-    vizCtx.shadowBlur = 4; vizCtx.shadowColor = `rgba(${p.color.r},${p.color.g},${p.color.b},${p.life * 0.4})`;
-    vizCtx.fill();
-  }
   vizCtx.shadowBlur = 0;
 
-  // Waveform line
-  vizCtx.beginPath();
-  vizCtx.lineWidth = 1.5 * dpr;
-  vizCtx.strokeStyle = "rgba(255,255,255,0.45)";
-  vizCtx.shadowBlur = 5; vizCtx.shadowColor = "rgba(255,255,255,0.25)";
-  const sliceW = w / timeData.length;
-  for (let i = 0; i < timeData.length; i++) {
-    const v = (timeData[i] / 128.0) - 1;
-    const y = midY + v * h * 0.18;
-    if (i === 0) vizCtx.moveTo(0, y); else vizCtx.lineTo(i * sliceW, y);
-  }
-  vizCtx.stroke();
-  vizCtx.shadowBlur = 0;
+  // Center line
+  vizCtx.fillStyle = "rgba(74, 144, 255, 0.08)";
+  vizCtx.fillRect(0, midY - 0.5, w, 1);
 }
 
 function startVisualizer(stream) {
@@ -381,7 +345,7 @@ function startVisualizer(stream) {
   vizAnalyser.maxDecibels = -10;
   const source = vizAudioCtx.createMediaStreamSource(stream);
   source.connect(vizAnalyser);
-  particles.length = 0;
+  $("recIndicator").classList.add("visible");
 
   // Start draw loop after resize
   setTimeout(() => { vizResize(); vizDraw(); }, 100);
@@ -389,9 +353,9 @@ function startVisualizer(stream) {
 
 function stopVisualizer() {
   vizContainer.classList.remove("active");
+  $("recIndicator").classList.remove("visible");
   if (vizAnimId) { cancelAnimationFrame(vizAnimId); vizAnimId = null; }
   if (vizAudioCtx) { vizAudioCtx.close(); vizAudioCtx = null; vizAnalyser = null; }
-  particles.length = 0;
 }
 
 window.addEventListener("resize", () => { if (vizAnalyser) vizResize(); });

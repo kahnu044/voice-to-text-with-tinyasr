@@ -80,15 +80,15 @@ python3 server.py 3000
 
 ```
 voice-to-text-with-tinyasr/
-  server.py ................. Python HTTP server (COOP/COEP headers + model proxy)
+  server.py ............... Python HTTP server (COOP/COEP headers + model proxy)
   web/
-    index.html .............. App HTML (includes inline Web Worker source)
-    style.css ............... All visual styles
-    script.js ............... Application logic (recording, transcription, UI)
+    index.html ............ App HTML (includes inline Web Worker source)
+    style.css ............. All visual styles
+    script.js ............. Application logic (recording, transcription, UI)
   scripts/
-    setup.sh ................ Downloads TinyASR WASM runtime
-  models/ ................... Auto-populated model cache (gitignored)
-  tinyasr-src/ .............. Cloned TinyASR repo for WASM binaries (gitignored)
+    setup.sh .............. Downloads TinyASR WASM runtime
+  models/ ................. Auto-populated model cache (gitignored)
+  tinyasr-src/ ............ Cloned TinyASR repo for WASM binaries (gitignored)
 ```
 
 ## How It Works

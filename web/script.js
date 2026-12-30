@@ -494,6 +494,18 @@ document.addEventListener("dragover", ev => ev.preventDefault());
 document.addEventListener("drop", ev => { ev.preventDefault(); if (ev.dataTransfer.files[0]) transcribeFile(ev.dataTransfer.files[0]); });
 $("clear").onclick = clearText;
 
+$("copy").onclick = () => {
+  const text = paras.map(p => p.map(w => w.text).join(" ")).filter(s => s.trim()).join("\n\n");
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = $("copy");
+    btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>';
+    setTimeout(() => {
+      btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>';
+    }, 1500);
+  });
+};
+
 $("out").addEventListener("click", ev => {
   const w = ev.target.closest(".w.click"); if (!w) return;
   const pl = $("player"), t = +w.dataset.t;

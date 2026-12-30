@@ -9,83 +9,112 @@
 </head>
 <body>
 
-<!-- Ambient glow orbs (decorative background) -->
-<div class="glow-orb cyan"></div>
-<div class="glow-orb purple"></div>
-<div class="glow-orb pink"></div>
+<!-- Ambient background -->
+<div class="glow-orb orb-1"></div>
+<div class="glow-orb orb-2"></div>
 
-<div class="container">
+<div class="app">
+
+  <!-- Header -->
   <header>
     <h1>Voice to Text</h1>
-    <p>On-device speech recognition powered by TinyASR (WebAssembly). No audio leaves your device.</p>
-    <div class="badge">On-Device Processing</div>
+    <p class="subtitle">AI-powered on-device speech recognition</p>
+    <div class="badge">
+      <span class="badge-dot"></span>
+      On-Device &middot; Private &middot; Fast
+    </div>
   </header>
 
-  <!-- Controls: language selection, visualizer, record, file upload, clear -->
-  <div class="controls">
-    <div class="controls-row">
-      <div class="lang-selector">
-        <button class="lang-btn active" data-lang="en" data-model="en-ru-uk.tzf" data-code="en">
-          English
-          <span class="native">English</span>
-        </button>
-        <button class="lang-btn" data-lang="hi" data-model="hi-mr-ur.tzf" data-code="hi">
-          Hindi
-          <span class="native">&#2361;&#2367;&#2344;&#2381;&#2342;&#2368;</span>
-        </button>
-        <button class="lang-btn" data-lang="or" data-model="gu-bn-pa-si-or-as.tzf" data-code="or">
-          Odia
-          <span class="native">&#2835;&#2849;&#2876;&#2879;&#2822;</span>
-        </button>
+  <!-- Language Selector -->
+  <div class="lang-bar">
+    <button class="lang-btn active" data-lang="en" data-model="en-ru-uk.tzf" data-code="en">
+      English
+    </button>
+    <button class="lang-btn" data-lang="hi" data-model="hi-mr-ur.tzf" data-code="hi">
+      Hindi <span class="native">&#2361;&#2367;&#2344;&#2381;&#2342;&#2368;</span>
+    </button>
+    <button class="lang-btn" data-lang="or" data-model="gu-bn-pa-si-or-as.tzf" data-code="or">
+      Odia <span class="native">&#2835;&#2849;&#2876;&#2879;&#2822;</span>
+    </button>
+  </div>
+
+  <!-- Transcript Output -->
+  <div class="transcript-panel">
+    <div class="transcript-header">
+      <span class="transcript-label">Transcript</span>
+      <button class="icon-btn" id="clear" title="Clear transcript">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14"/></svg>
+      </button>
+    </div>
+    <div class="transcript-body" id="out">
+      <div class="placeholder">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.3">
+          <path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/>
+          <path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/>
+        </svg>
+        <span>Tap the mic to start recording</span>
       </div>
     </div>
-
-    <!-- Audio waveform / spectrum visualizer -->
-    <div class="visualizer-container" id="vizContainer">
-      <canvas id="visualizer"></canvas>
-      <span class="viz-label">Audio Spectrum</span>
-    </div>
-
-    <div class="record-section">
-      <button class="record-btn" id="mic" disabled title="Record">
-        <span class="dot"></span>
-      </button>
-      <label class="file-btn" id="filebtn">
-        Transcribe a file
-        <input type="file" id="file" accept="audio/*,video/*" disabled>
-      </label>
-      <button class="clear-btn" id="clear">Clear</button>
-      <button class="save-btn" id="save">Save audio</button>
-    </div>
-
-    <div class="status-bar" id="status">Loading engine...</div>
   </div>
 
-  <!-- Download progress bar (shown while fetching models) -->
+  <!-- Download Progress -->
   <div class="download-bar" id="dl"></div>
 
-  <!-- Audio/video player for playback -->
+  <!-- Audio Player -->
   <video id="player" controls></video>
 
-  <!-- Transcript output -->
-  <div class="output-area" id="out">
-    <div class="placeholder">Transcript appears here.<br>Press the record button or drop an audio/video file.</div>
+  <!-- Waveform Visualizer (only visible when recording) -->
+  <div class="waveform-area" id="vizContainer">
+    <canvas id="visualizer"></canvas>
   </div>
+
+  <!-- Controls: centered mic with flanking buttons -->
+  <div class="controls-dock">
+    <div class="dock-side dock-left">
+      <label class="dock-btn" id="filebtn" title="Transcribe a file">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+        <span>File</span>
+        <input type="file" id="file" accept="audio/*,video/*" disabled>
+      </label>
+      <button class="dock-btn" id="save" title="Save recording">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+        <span>Save</span>
+      </button>
+    </div>
+
+    <button class="mic-btn" id="mic" disabled title="Record">
+      <div class="mic-ring"></div>
+      <div class="mic-icon">
+        <svg class="mic-svg" width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/>
+          <path d="M19 10v2a7 7 0 01-14 0v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <path d="M12 19v4M8 23h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <svg class="stop-svg" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" style="display:none">
+          <rect x="4" y="4" width="16" height="16" rx="3"/>
+        </svg>
+      </div>
+    </button>
+
+    <div class="dock-side dock-right">
+      <button class="dock-btn" id="pause" title="Pause" style="display:none">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="3" width="5" height="18" rx="1"/><rect x="14" y="3" width="5" height="18" rx="1"/></svg>
+        <span>Pause</span>
+      </button>
+      <div class="dock-info" id="timer"></div>
+    </div>
+  </div>
+
+  <!-- Status -->
+  <div class="status-bar" id="status">Loading engine...</div>
 
   <footer>
     Powered by <a href="https://huggingface.co/TelegramMessenger/TinyASR" target="_blank">TinyASR</a>
-    &middot; All processing happens locally in your browser
+    &middot; All processing happens locally
   </footer>
 </div>
 
-<!--
-  Web Worker source blocks (kept inline).
-  These are read as plain text by script.js and assembled into Workers
-  at runtime. They cannot be external files because the threading glue
-  (threads-src) must be concatenated with each worker's code.
--->
-
-<!-- Threading infrastructure: shared memory, parallel_for, WASM instantiation -->
+<!-- Web Worker source blocks (must stay inline for WASM threading) -->
 <script id="threads-src" type="text/plain">
 let MEM, H = 0, ctl, runTask;
 const mem = () => new Uint8Array(MEM.buffer);
@@ -140,7 +169,6 @@ async function instantiate(m, name) {
 }
 </script>
 
-<!-- Recognition worker: loads models, streams audio, emits transcript events -->
 <script id="worker-src" type="text/plain">
 let x = null;
 const models = {};
@@ -155,7 +183,6 @@ function withPcm(a, f) {
   try { return f(p); } finally { x.tinyasr_dealloc(p, a.length * 4); }
 }
 let vad = null, para = null;
-
 function load(file, buf) {
   if (models[file]) return;
   const a = put(new Uint8Array(buf)), v = put(vad), err = x.tinyasr_alloc(256);
@@ -163,15 +190,10 @@ function load(file, buf) {
   free(a); free(v);
   const e = str(err); x.tinyasr_dealloc(err, 256);
   if (!m) throw new Error(e || "could not load " + file);
-  if (para) {
-    const pb = put(para), pe = x.tinyasr_alloc(256);
-    x.tinyasr_set_para(m, pb[0], pb[1], pe, 256);
-    free(pb); x.tinyasr_dealloc(pe, 256);
-  }
+  if (para) { const pb = put(para), pe = x.tinyasr_alloc(256); x.tinyasr_set_para(m, pb[0], pb[1], pe, 256); free(pb); x.tinyasr_dealloc(pe, 256); }
   if (H) x.tinyasr_set_parallel_for(m, x.tinyasr_web_parallel_for(), 0, H + 1);
   models[file] = m;
 }
-
 function create(make, lang) {
   const l = cstr(lang || ""), err = x.tinyasr_alloc(512);
   mem()[err] = 0;
@@ -181,58 +203,27 @@ function create(make, lang) {
   return p;
 }
 const newSession = lang => create((l, err, n) => x.tinyasr_session_new(M, l, x.tinyasr_clock(), BEAM, 0, err, n), lang);
-function stop() {
-  if (!S) return;
-  postMessage({ type: "events", ev: JSON.parse(str(x.tinyasr_session_finish(S))) });
-  x.tinyasr_session_free(S); S = 0;
-}
-
+function stop() { if (!S) return; postMessage({ type: "events", ev: JSON.parse(str(x.tinyasr_session_finish(S))) }); x.tinyasr_session_free(S); S = 0; }
 onmessage = async ev => {
   const m = ev.data;
   try {
-    if (m.type === "init") {
-      vad = new Uint8Array(m.vad);
-      para = m.para ? new Uint8Array(m.para) : null;
-      x = await instantiate(m, "tinyasr");
-      postMessage({ type: "ready", threads: H + 1 });
-    } else if (m.type === "model") {
-      const t = performance.now();
-      load(m.file, m.buf);
-      postMessage({ type: "loaded", file: m.file, ms: performance.now() - t });
-    } else if (m.type === "start") {
-      stop();
-      M = models[m.file];
-      S = newSession(m.lang);
-    } else if (m.type === "audio") {
-      if (S) postMessage({ type: "events", ev: JSON.parse(str(withPcm(m.x, p => x.tinyasr_session_push(S, p, m.x.length)))) });
-    } else if (m.type === "stop") {
-      stop(); postMessage({ type: "stopped" });
-    } else if (m.type === "file") {
-      stop();
-      const t = performance.now();
-      const totalSec = m.x.length / 16000;
+    if (m.type === "init") { vad = new Uint8Array(m.vad); para = m.para ? new Uint8Array(m.para) : null; x = await instantiate(m, "tinyasr"); postMessage({ type: "ready", threads: H + 1 }); }
+    else if (m.type === "model") { const t = performance.now(); load(m.file, m.buf); postMessage({ type: "loaded", file: m.file, ms: performance.now() - t }); }
+    else if (m.type === "start") { stop(); M = models[m.file]; S = newSession(m.lang); }
+    else if (m.type === "audio") { if (S) postMessage({ type: "events", ev: JSON.parse(str(withPcm(m.x, p => x.tinyasr_session_push(S, p, m.x.length)))) }); }
+    else if (m.type === "stop") { stop(); postMessage({ type: "stopped" }); }
+    else if (m.type === "file") {
+      stop(); const t = performance.now(); const totalSec = m.x.length / 16000;
       const f = create((l, err, n) => x.tinyasr_file_new(models[m.file], l, BEAM, err, n), m.lang);
-      const drain = () => {
-        for (let r; (r = x.tinyasr_file_next(f));) {
-          postMessage({ type: "events", ev: [{ type: "commit", words: JSON.parse(str(r)) }] });
-          postMessage({ type: "progress", done: totalSec > 0 ? Math.min(1, x.tinyasr_file_position(f) / totalSec) : 1 });
-        }
-      };
-      for (let off = 0; off < m.x.length; off += 80000) {
-        const ch = m.x.subarray(off, Math.min(off + 80000, m.x.length));
-        withPcm(ch, p => x.tinyasr_file_push(f, p, ch.length));
-        drain();
-      }
-      x.tinyasr_file_finish(f);
-      drain();
-      x.tinyasr_file_free(f);
+      const drain = () => { for (let r; (r = x.tinyasr_file_next(f));) { postMessage({ type: "events", ev: [{ type: "commit", words: JSON.parse(str(r)) }] }); postMessage({ type: "progress", done: totalSec > 0 ? Math.min(1, x.tinyasr_file_position(f) / totalSec) : 1 }); } };
+      for (let off = 0; off < m.x.length; off += 80000) { const ch = m.x.subarray(off, Math.min(off + 80000, m.x.length)); withPcm(ch, p => x.tinyasr_file_push(f, p, ch.length)); drain(); }
+      x.tinyasr_file_finish(f); drain(); x.tinyasr_file_free(f);
       postMessage({ type: "filedone", rtf: (performance.now() - t) / 1000 / totalSec });
     }
   } catch (err) { postMessage({ type: "error", text: String(err && err.stack || err) }); }
 };
 </script>
 
-<!-- Helper thread: runs parallel WASM tasks on shared memory -->
 <script id="helper-src" type="text/plain">
 onmessage = ev => {
   const w = ev.data;
@@ -250,8 +241,6 @@ onmessage = ev => {
 };
 </script>
 
-<!-- Application logic -->
 <script src="script.js"></script>
-
 </body>
 </html>

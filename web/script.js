@@ -416,7 +416,35 @@ $("mic").onclick = async () => {
     recAudio = [];
     newPara();
     const rec = { lang: currentLang, file: currentModel, para: paras[paras.length - 1] };
-    const onChunk = x => { recAudio.push(x.slice()); worker.postMessage({ type: "audio", x }, [x.buffer]); };
+
+    // Track audio levels to detect if raw mic produces silence
+    let peak = 0, heard = 0, triedFallback = false;
+
+    const onChunk = x => {
+      for (const v of x) peak = Math.max(peak, Math.abs(v));
+      heard += x.length;
+
+      // If 2 seconds of near-silence from raw mic, reopen with browser processing
+      if (heard >= 2 * 16000 && peak < 0.01 && !triedFallback && recording?.rec === rec) {
+        triedFallback = true;
+        peak = 0;
+        heard = 0;
+        closeMic(recording);
+        stopVisualizer();
+        openMic(false, onChunk).then(m => {
+          if (recording?.rec === rec) {
+            Object.assign(recording, m);
+            startVisualizer(m.stream);
+          } else {
+            closeMic(m);
+          }
+        }).catch(err => status("Microphone: " + esc(err.message)));
+      }
+
+      recAudio.push(x.slice());
+      worker.postMessage({ type: "audio", x }, [x.buffer]);
+    };
+
     const { stream, ctx } = await openMic(true, onChunk);
     worker.postMessage({ type: "start", file: currentModel, lang: currentCode });
     recording = { stream, ctx, rec };

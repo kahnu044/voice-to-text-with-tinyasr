@@ -18,12 +18,13 @@ Usage:
 """
 
 import http.server
+import os
 import sys
 import urllib.request
 import urllib.error
 from pathlib import Path
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT", 8080))
 BASE_DIR = Path(__file__).parent
 WEB_DIR = BASE_DIR / "web"
 MODELS_DIR = BASE_DIR / "models"

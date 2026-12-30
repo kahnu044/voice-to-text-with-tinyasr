@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: voice-to-text
+    runtime: python
+    buildCommand: bash scripts/setup.sh
+    startCommand: python3 server.py 10000
+    envVars:
+      - key: PORT
+        value: "10000"

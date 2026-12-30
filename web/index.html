@@ -9,13 +9,19 @@
 </head>
 <body>
 
+<!-- Ambient glow orbs (decorative background) -->
+<div class="glow-orb cyan"></div>
+<div class="glow-orb purple"></div>
+<div class="glow-orb pink"></div>
+
 <div class="container">
   <header>
     <h1>Voice to Text</h1>
     <p>On-device speech recognition powered by TinyASR (WebAssembly). No audio leaves your device.</p>
+    <div class="badge">On-Device Processing</div>
   </header>
 
-  <!-- Controls: language selection, record, file upload, clear -->
+  <!-- Controls: language selection, visualizer, record, file upload, clear -->
   <div class="controls">
     <div class="controls-row">
       <div class="lang-selector">
@@ -32,6 +38,12 @@
           <span class="native">&#2835;&#2849;&#2876;&#2879;&#2822;</span>
         </button>
       </div>
+    </div>
+
+    <!-- Audio waveform / spectrum visualizer -->
+    <div class="visualizer-container" id="vizContainer">
+      <canvas id="visualizer"></canvas>
+      <span class="viz-label">Audio Spectrum</span>
     </div>
 
     <div class="record-section">

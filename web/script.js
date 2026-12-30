@@ -388,6 +388,138 @@ function closeMic(m) {
 }
 
 // ============================================================
+// Audio Spectrum Visualizer
+// ============================================================
+
+/** Audio visualizer state */
+const vizCanvas = $("visualizer");
+const vizCtx = vizCanvas.getContext("2d");
+const vizContainer = $("vizContainer");
+let vizAnalyser = null;
+let vizAnimId = null;
+let vizAudioCtx = null;
+let vizPhase = 0;
+
+/** Fit the canvas pixel buffer to the container's CSS size. */
+function vizResize() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = vizContainer.getBoundingClientRect();
+  vizCanvas.width = Math.round(rect.width * dpr);
+  vizCanvas.height = Math.round(rect.height * dpr);
+}
+
+/** Compute the neon color for a bar at position t (0..1). */
+function vizColor(t, alpha) {
+  let r, g, b;
+  if (t < 0.5) {
+    const p = t * 2;
+    r = Math.round(p * 179);
+    g = Math.round(229 - p * 93);
+    b = 255;
+  } else {
+    const p = (t - 0.5) * 2;
+    r = Math.round(179 + p * 76);
+    g = Math.round(136 - p * 72);
+    b = Math.round(255 - p * 126);
+  }
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+/** Main render loop: draws spectrum bars when recording, idle wave otherwise. */
+function vizDraw() {
+  vizAnimId = requestAnimationFrame(vizDraw);
+
+  const w = vizCanvas.width;
+  const h = vizCanvas.height;
+  if (w === 0 || h === 0) { vizResize(); return; }
+
+  vizCtx.clearRect(0, 0, w, h);
+
+  const barCount = 64;
+  const barW = w / barCount;
+  const gap = 2 * (window.devicePixelRatio || 1);
+
+  if (vizAnalyser) {
+    // Live spectrum from microphone
+    const bufLen = vizAnalyser.frequencyBinCount;
+    const data = new Uint8Array(bufLen);
+    vizAnalyser.getByteFrequencyData(data);
+
+    for (let i = 0; i < barCount; i++) {
+      const di = Math.floor(i * bufLen / barCount);
+      const val = data[di] / 255;
+      const barH = val * h * 0.88 + 1;
+      const t = i / barCount;
+      const x = i * barW + gap / 2;
+      const bw = barW - gap;
+
+      // Glow
+      vizCtx.shadowBlur = (6 + val * 14) * (window.devicePixelRatio || 1);
+      vizCtx.shadowColor = vizColor(t, 0.4 + val * 0.4);
+
+      // Bar
+      vizCtx.fillStyle = vizColor(t, 0.5 + val * 0.5);
+      vizCtx.fillRect(x, h - barH, bw, barH);
+
+      // Bright top cap
+      vizCtx.shadowBlur = 0;
+      vizCtx.fillStyle = vizColor(t, 0.6 + val * 0.4);
+      vizCtx.fillRect(x, h - barH, bw, Math.max(2, 2 * (window.devicePixelRatio || 1)));
+    }
+    vizCtx.shadowBlur = 0;
+
+  } else {
+    // Idle wave animation
+    vizPhase += 0.025;
+    for (let i = 0; i < barCount; i++) {
+      const wave1 = Math.sin(vizPhase + i * 0.12) * 0.5 + 0.5;
+      const wave2 = Math.sin(vizPhase * 0.7 + i * 0.08 + 1.5) * 0.5 + 0.5;
+      const wave = (wave1 + wave2) / 2;
+      const barH = wave * h * 0.4 + 2;
+      const t = i / barCount;
+      const x = i * barW + gap / 2;
+      const bw = barW - gap;
+      const alpha = 0.12 + wave * 0.22;
+
+      vizCtx.fillStyle = vizColor(t, alpha);
+      vizCtx.fillRect(x, h - barH, bw, barH);
+    }
+  }
+}
+
+/**
+ * Start the live audio spectrum visualizer.
+ * Taps into the microphone stream with an AnalyserNode.
+ */
+function startVisualizer(stream) {
+  stopVisualizer();
+  vizContainer.classList.add("active");
+
+  vizAudioCtx = new AudioContext();
+  vizAnalyser = vizAudioCtx.createAnalyser();
+  vizAnalyser.fftSize = 256;
+  vizAnalyser.smoothingTimeConstant = 0.82;
+
+  const source = vizAudioCtx.createMediaStreamSource(stream);
+  source.connect(vizAnalyser);
+}
+
+/** Stop the live visualizer and return to idle animation. */
+function stopVisualizer() {
+  vizContainer.classList.remove("active");
+  if (vizAudioCtx) {
+    vizAudioCtx.close();
+    vizAudioCtx = null;
+    vizAnalyser = null;
+  }
+}
+
+// Initialize: size the canvas and start the render loop
+vizResize();
+vizDraw();
+window.addEventListener("resize", vizResize);
+
+// ============================================================
 // WAV Encoding
 // ============================================================
 
@@ -438,6 +570,7 @@ $("mic").onclick = async () => {
     const { stream, ctx } = await openMic(true, onChunk);
     worker.postMessage({ type: "start", file: currentModel, lang: currentCode });
     recording = { stream, ctx, rec };
+    startVisualizer(stream);
 
     $("mic").disabled = false;
     $("mic").classList.add("recording");
@@ -453,6 +586,7 @@ function stopMic() {
   const r = recording;
   recording = null;
   closeMic(r);
+  stopVisualizer();
   worker.postMessage({ type: "stop" });
 
   $("mic").classList.remove("recording");

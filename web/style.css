@@ -179,6 +179,7 @@ header h1 {
   line-height: 1.8;
   white-space: pre-wrap;
   unicode-bidi: plaintext;
+  text-align: center;
 }
 .transcript-body::-webkit-scrollbar { width: 4px; }
 .transcript-body::-webkit-scrollbar-track { background: transparent; }
@@ -239,7 +240,6 @@ header h1 {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
   width: 100%;
   padding: 6px 0;
   margin-bottom: 8px;
@@ -247,11 +247,11 @@ header h1 {
 .dock-side {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 90px;
+  justify-content: center;
+  flex: 1;
 }
-.dock-left { justify-content: flex-end; }
-.dock-right { justify-content: flex-start; }
+.dock-left { justify-content: flex-end; padding-right: 16px; }
+.dock-right { justify-content: flex-start; padding-left: 16px; }
 
 .dock-btn {
   display: flex;

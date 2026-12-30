@@ -1,0 +1,4 @@
+models/
+tinyasr-src/
+__pycache__/
+*.pyc

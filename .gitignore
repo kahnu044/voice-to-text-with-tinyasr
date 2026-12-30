@@ -1,4 +1,9 @@
+# Downloaded models (cached by the server on first use)
 models/
+
+# Cloned TinyASR repo (downloaded by setup.sh)
 tinyasr-src/
+
+# Python
 __pycache__/
 *.pyc

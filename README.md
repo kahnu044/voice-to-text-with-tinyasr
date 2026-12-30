@@ -4,8 +4,8 @@ On-device speech recognition app powered by [TinyASR](https://huggingface.co/Tel
 
 ## Supported Languages
 
-| Language | Model | Download Size |
-|----------|-------|---------------|
+| Language | Model File | Download Size |
+|----------|-----------|---------------|
 | English | `en-ru-uk.tzf` | ~33 MB |
 | Hindi | `hi-mr-ur.tzf` | ~32 MB |
 | Odia | `gu-bn-pa-si-or-as.tzf` | ~37 MB |
@@ -13,11 +13,26 @@ On-device speech recognition app powered by [TinyASR](https://huggingface.co/Tel
 ## Features
 
 - Real-time speech-to-text via microphone recording
-- File transcription (audio and video files)
+- File transcription (audio and video files supported)
 - Click any word in the transcript to jump to that point in playback
 - Save recorded audio as WAV
 - Multi-threaded WebAssembly for fast on-device inference
 - Models download from HuggingFace on first use and are cached locally
+
+## Project Structure
+
+```
+voice-to-text/
+  server.py ................. Python HTTP server (COOP/COEP headers + model proxy)
+  web/
+    index.html .............. App HTML (includes inline Web Worker source)
+    style.css ............... All visual styles
+    script.js ............... Application logic (recording, transcription, UI)
+  scripts/
+    setup.sh ................ Downloads TinyASR WASM runtime
+  models/ ................... Auto-populated model cache (gitignored)
+  tinyasr-src/ .............. Cloned TinyASR repo for WASM binaries (gitignored)
+```
 
 ## Setup
 
@@ -26,13 +41,10 @@ On-device speech recognition app powered by [TinyASR](https://huggingface.co/Tel
 ```bash
 git clone https://github.com/kahnu044/Voice-To-Text-With-TinyASR.git
 cd Voice-To-Text-With-TinyASR
+bash scripts/setup.sh
 ```
 
-Run the setup script to download the TinyASR WASM runtime:
-
-```bash
-bash setup.sh
-```
+The setup script clones the [TinyASR](https://github.com/dkaraush/tinyasr) repository to get the pre-built WebAssembly binaries (~900 KB each).
 
 ## Usage
 
@@ -57,21 +69,15 @@ python3 server.py 3000
 
 ## How It Works
 
-The app uses TinyASR's quantized INT4 Zipformer models compiled to WebAssembly. The Python server handles two things:
+The app uses TinyASR's quantized INT4 Zipformer models compiled to WebAssembly.
 
-- Serving the app with COOP/COEP headers (required for multi-threaded WASM via SharedArrayBuffer)
-- Proxying and caching model downloads from HuggingFace
+**Frontend** (`web/`): The browser captures microphone audio via the Web Audio API, resamples it to 16 kHz using an AudioWorklet, and streams 40 ms chunks to a Web Worker running the TinyASR WASM engine. The engine returns word-level transcript events that are rendered in real time. For file transcription, the entire audio is decoded and fed through the engine in batches.
 
-All speech recognition runs entirely in the browser. The server never receives any audio data.
+**Server** (`server.py`): A lightweight Python HTTP server that handles two things:
+- Serving the web app with COOP/COEP headers (required for `SharedArrayBuffer`, which enables multi-threaded WASM)
+- Proxying and caching model downloads from HuggingFace (models are ~30-37 MB each and only need to download once)
 
-## Project Structure
-
-```
-index.html      # App frontend (HTML/CSS/JS + WASM workers)
-server.py       # Python HTTP server with COOP/COEP headers
-setup.sh        # Downloads TinyASR WASM runtime
-.gitignore      # Excludes models/ and tinyasr-src/
-```
+All speech recognition runs entirely in the browser. The server never receives or processes any audio data.
 
 ## Credits
 

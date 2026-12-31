@@ -11,8 +11,9 @@ const status = s => $("status").innerHTML = s;
 // Configuration
 // ============================================================
 
-const WASM_BASE = "../tinyasr-src/web/";
-const MODEL_BASE = "../models/";
+const WASM_BASE = "wasm/";
+const HF_BASE = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/";
+const MODEL_BASE = HF_BASE;
 
 const MODELS = {
   "en-ru-uk.tzf":           { name: "English", mb: 33.4 },
@@ -62,9 +63,9 @@ document.querySelectorAll(".lang-btn").forEach(btn => {
 // ============================================================
 
 async function fetchModelFile(name) {
-  const r = await fetch(name + ".gz");
+  const r = await fetch(name + ".gz", { mode: "cors" });
   if (r.ok) return r;
-  const plain = await fetch(name);
+  const plain = await fetch(name, { mode: "cors" });
   if (!plain.ok) throw new Error(`${name}: ${plain.status} ${plain.statusText}`);
   return plain;
 }
@@ -524,5 +525,14 @@ $("player").addEventListener("timeupdate", () => {
 // ============================================================
 // Boot
 // ============================================================
+
+// Register service worker for COOP/COEP headers (needed on static hosts like GitHub Pages)
+if (!self.crossOriginIsolated && window.isSecureContext && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => {
+    let tried = false;
+    try { tried = sessionStorage.getItem("vtt.coi") === "1"; sessionStorage.setItem("vtt.coi", "1"); } catch {}
+    if (!tried) location.reload();
+  }).catch(err => console.warn("sw.js:", err));
+}
 
 boot().catch(err => status("Failed to start: " + esc(err.message)));

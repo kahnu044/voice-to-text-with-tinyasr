@@ -26,7 +26,7 @@ from pathlib import Path
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT", 8080))
 BASE_DIR = Path(__file__).parent
-WEB_DIR = BASE_DIR / "docs"
+WEB_DIR = BASE_DIR
 MODELS_DIR = BASE_DIR / "models"
 MODELS_DIR.mkdir(exist_ok=True)
 

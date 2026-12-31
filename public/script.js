@@ -11,7 +11,7 @@ const status = s => $("status").innerHTML = s;
 // Configuration
 // ============================================================
 
-const WASM_BASE = "wasm/";
+const WASM_BASE = "public/wasm/";
 const HF_BASE = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/";
 const MODEL_BASE = HF_BASE;
 
@@ -528,7 +528,7 @@ $("player").addEventListener("timeupdate", () => {
 
 // Register service worker for COOP/COEP headers (needed on static hosts like GitHub Pages)
 if (!self.crossOriginIsolated && window.isSecureContext && "serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => {
+  navigator.serviceWorker.register("public/sw.js").then(() => navigator.serviceWorker.ready).then(() => {
     let tried = false;
     try { tried = sessionStorage.getItem("vtt.coi") === "1"; sessionStorage.setItem("vtt.coi", "1"); } catch {}
     if (!tried) location.reload();

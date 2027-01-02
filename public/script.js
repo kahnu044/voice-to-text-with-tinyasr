@@ -1,11 +1,11 @@
 /**
  * Voice to Text - TinyASR
- * AI Voice Assistant application script.
+ * Application script with accessibility support.
  */
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-const status = s => $("status").innerHTML = s;
+const status = s => { $("status").innerHTML = s; };
 
 // ============================================================
 // Configuration
@@ -40,23 +40,59 @@ let currentLang = "en";
 let currentModel = "en-ru-uk.tzf";
 let currentCode = "en";
 
-// Recording timer
 let timerInterval = null;
 let timerStart = 0;
 
 // ============================================================
-// Language Selector
+// Language Selector (keyboard accessible radio group)
 // ============================================================
 
-document.querySelectorAll(".lang-btn").forEach(btn => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".lang-btn").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-    currentLang = btn.dataset.lang;
-    currentModel = btn.dataset.model;
-    currentCode = btn.dataset.code;
+const langBtns = document.querySelectorAll(".lang-btn");
+
+function selectLang(btn) {
+  langBtns.forEach(b => {
+    b.classList.remove("active");
+    b.setAttribute("aria-checked", "false");
+    b.setAttribute("tabindex", "-1");
+  });
+  btn.classList.add("active");
+  btn.setAttribute("aria-checked", "true");
+  btn.setAttribute("tabindex", "0");
+  btn.focus();
+  currentLang = btn.dataset.lang;
+  currentModel = btn.dataset.model;
+  currentCode = btn.dataset.code;
+}
+
+// Set initial tabindex state
+langBtns.forEach((btn, i) => {
+  btn.setAttribute("tabindex", i === 0 ? "0" : "-1");
+  btn.addEventListener("click", () => selectLang(btn));
+  btn.addEventListener("keydown", ev => {
+    const btns = Array.from(langBtns);
+    const idx = btns.indexOf(btn);
+    let next = -1;
+    if (ev.key === "ArrowRight" || ev.key === "ArrowDown") {
+      next = (idx + 1) % btns.length;
+    } else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") {
+      next = (idx - 1 + btns.length) % btns.length;
+    }
+    if (next >= 0) {
+      ev.preventDefault();
+      selectLang(btns[next]);
+    }
   });
 });
+
+// ============================================================
+// Transcript action buttons state
+// ============================================================
+
+function updateActionButtons() {
+  const hasText = frozen.length > 0 || openW.length > 0;
+  $("copy").disabled = !hasText;
+  $("clear").disabled = !hasText;
+}
 
 // ============================================================
 // Model Fetching
@@ -167,13 +203,15 @@ tailEl.className = "tail";
 function show() {
   const out = $("out");
   if (!frozen.length && !openW.length && !tail.length) {
-    out.innerHTML = '<div class="placeholder"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.3"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg><span>Tap the mic to start recording</span></div>';
+    out.innerHTML = '<div class="placeholder" id="placeholder"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg><span>Press the microphone button to start recording, or upload an audio file.</span></div>';
+    updateActionButtons();
     return;
   }
   if (!out.contains(frozenEl)) { out.innerHTML = ""; out.append(frozenEl, openEl, tailEl); }
   openEl.innerHTML = (frozen.length && openW.length && !openW[0].join ? " " : "") + spans(openW);
   tailEl.innerHTML = tail.length ? ((frozen.length || openW.length) && !tail[0].join ? " " : "") + spans(tail) : "";
   if (follow) out.scrollTop = out.scrollHeight;
+  updateActionButtons();
 }
 
 function renderFrozen() {
@@ -199,7 +237,8 @@ function onWorker(ev) {
     ready = true;
     $("mic").disabled = false;
     $("file").disabled = false;
-    status(`Ready (${m.threads} thread${m.threads > 1 ? "s" : ""}). Select a language and tap the mic.`);
+    $("mic").setAttribute("aria-label", "Start recording");
+    status("Ready. Select a language and press the microphone to start.");
   } else if (m.type === "loaded") {
     loaded[m.file] = true; $("dl").style.display = "none"; loading[m.file].done();
   } else if (m.type === "error") {
@@ -214,7 +253,7 @@ function onWorker(ev) {
   } else if (m.type === "progress") {
     status(`Transcribing... <progress value="${m.done}" max="1"></progress> ${(100 * m.done).toFixed(0)}%`);
   } else if (m.type === "filedone") {
-    status(`Done: ${(1 / m.rtf).toFixed(1)}x real time. Click a word to play from it.`);
+    status(`Done. ${(1 / m.rtf).toFixed(1)}x faster than real time. Click a word to play from that point.`);
     busy(false);
   }
 }
@@ -222,7 +261,7 @@ function onWorker(ev) {
 function busy(b) {
   $("mic").disabled = b;
   $("file").disabled = b;
-  document.querySelectorAll(".lang-btn").forEach(btn => btn.style.pointerEvents = b ? "none" : "auto");
+  langBtns.forEach(btn => btn.style.pointerEvents = b ? "none" : "auto");
 }
 
 // ============================================================
@@ -252,7 +291,7 @@ registerProcessor("p",P)`;
 function closeMic(m) { m.stream.getTracks().forEach(t => t.stop()); m.ctx.close(); }
 
 // ============================================================
-// Waveform Visualizer (active only during recording)
+// Waveform Visualizer
 // ============================================================
 
 const vizCanvas = $("visualizer");
@@ -269,15 +308,12 @@ function vizResize() {
   vizCanvas.height = Math.round(rect.height * dpr);
 }
 
-/** Blue waveform color with intensity variation. */
 function waveColor(val) {
-  // Low energy: dark blue, high energy: bright cyan-blue
   const r = Math.round(30 + val * 50);
   const g = Math.round(100 + val * 120);
   const b = Math.round(200 + val * 55);
   return { r, g, b };
 }
-
 
 function vizDraw() {
   if (!vizAnalyser) return;
@@ -299,7 +335,6 @@ function vizDraw() {
   const barW = w / barCount;
   const gap = 1.5 * dpr;
 
-  // Mirrored blue spectrum bars
   for (let i = 0; i < barCount; i++) {
     const fi = Math.floor(Math.pow(i / barCount, 1.4) * bufLen);
     const val = freqData[Math.min(fi, bufLen - 1)] / 255;
@@ -309,16 +344,13 @@ function vizDraw() {
     const bw = barW - gap;
     const col = waveColor(val);
 
-    // Glow
     vizCtx.shadowBlur = (3 + val * 14) * dpr;
     vizCtx.shadowColor = `rgba(${col.r},${col.g},${col.b},${0.25 + val * 0.45})`;
 
-    // Bars (up + down from center)
     vizCtx.fillStyle = `rgba(${col.r},${col.g},${col.b},${0.45 + val * 0.55})`;
     vizCtx.fillRect(x, midY - barH, bw, barH);
     vizCtx.fillRect(x, midY + 1, bw, barH);
 
-    // Bright tip caps
     vizCtx.shadowBlur = 0;
     const capH = Math.max(1.5, 1.5 * dpr);
     vizCtx.fillStyle = `rgba(${Math.min(255, col.r + 80)},${Math.min(255, col.g + 60)},${Math.min(255, col.b + 30)},${0.6 + val * 0.4})`;
@@ -327,8 +359,6 @@ function vizDraw() {
   }
 
   vizCtx.shadowBlur = 0;
-
-  // Center line
   vizCtx.fillStyle = "rgba(74, 144, 255, 0.08)";
   vizCtx.fillRect(0, midY - 0.5, w, 1);
 }
@@ -336,7 +366,7 @@ function vizDraw() {
 function startVisualizer(stream) {
   stopVisualizer();
   vizContainer.classList.add("active");
-  setTimeout(vizResize, 50); // wait for CSS transition
+  setTimeout(vizResize, 50);
 
   vizAudioCtx = new AudioContext();
   vizAnalyser = vizAudioCtx.createAnalyser();
@@ -348,7 +378,6 @@ function startVisualizer(stream) {
   source.connect(vizAnalyser);
   $("recIndicator").classList.add("visible");
 
-  // Start draw loop after resize
   setTimeout(() => { vizResize(); vizDraw(); }, 100);
 }
 
@@ -386,11 +415,13 @@ function startTimer() {
   updateTimer();
   timerInterval = setInterval(updateTimer, 500);
 }
+
 function stopTimer() {
   clearInterval(timerInterval);
   timerInterval = null;
   $("timer").textContent = "";
 }
+
 function updateTimer() {
   const sec = Math.floor((Date.now() - timerStart) / 1000);
   const m = Math.floor(sec / 60);
@@ -423,7 +454,6 @@ $("mic").onclick = async () => {
       worker.postMessage({ type: "audio", x }, [x.buffer]);
     };
 
-    // Use browser audio processing (gain control, noise suppression) for reliable mic input
     const { stream, ctx } = await openMic(false, onChunk);
     worker.postMessage({ type: "start", file: currentModel, lang: currentCode });
     recording = { stream, ctx, rec };
@@ -433,8 +463,19 @@ $("mic").onclick = async () => {
 
     $("mic").disabled = false;
     $("mic").classList.add("recording");
+    $("mic").setAttribute("aria-label", "Stop recording");
+    $("mic").title = "Stop recording";
     status(`Listening in ${langNames[currentLang] || currentLang}...`);
-  } catch (err) { busy(false); status("Microphone: " + esc(err.message)); }
+  } catch (err) {
+    busy(false);
+    if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+      status("Microphone access was denied. Please allow microphone access in your browser settings and try again.");
+    } else if (err.name === "NotFoundError") {
+      status("No microphone found. Please connect a microphone and try again.");
+    } else {
+      status("Microphone error: " + esc(err.message));
+    }
+  }
 };
 
 function stopMic() {
@@ -445,8 +486,10 @@ function stopMic() {
   worker.postMessage({ type: "stop" });
 
   $("mic").classList.remove("recording");
+  $("mic").setAttribute("aria-label", "Start recording");
+  $("mic").title = "Start recording";
   busy(false);
-  status("Stopped.");
+  status("Recording stopped.");
   $("save").classList.toggle("visible", recAudio.length > 0);
 
   const pi = r.rec ? paras.indexOf(r.rec.para) : -1;
@@ -459,19 +502,29 @@ function stopMic() {
 }
 
 // ============================================================
-// Save / File / Clear / Playback
+// File Upload
 // ============================================================
 
-$("save").onclick = () => {
-  const a = document.createElement("a"), d = new Date();
-  a.href = URL.createObjectURL(wav(recAudio));
-  a.download = `voice-to-text-${d.toISOString().slice(0, 19).replace(/[T:]/g, "-")}.wav`;
-  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
+// Wire the visible button to trigger the hidden file input
+$("filebtn").addEventListener("click", () => {
+  if (!$("file").disabled) $("file").click();
+});
 
 async function transcribeFile(f) {
   if (!ready) return;
   if (recording) stopMic();
+
+  // Validate file type
+  if (!f.type.startsWith("audio/") && !f.type.startsWith("video/")) {
+    status("Unsupported file type. Please upload an audio or video file.");
+    return;
+  }
+
+  // Warn on large files (over 100 MB)
+  if (f.size > 100 * 1024 * 1024) {
+    status("File is very large. This may take a while to process.");
+  }
+
   fileMode = true; clearText(); $("save").classList.remove("visible");
   const pl = $("player"); pl.src = URL.createObjectURL(f); pl.style.display = "block"; pl.dataset.p = "0";
   paraSrc[0] = pl.src;
@@ -487,25 +540,83 @@ async function transcribeFile(f) {
     const x = (await off.startRendering()).getChannelData(0).slice();
     status("Transcribing...");
     worker.postMessage({ type: "file", file: currentModel, x, lang: currentCode }, [x.buffer]);
-  } catch (err) { busy(false); status("Could not decode: " + esc(err.message)); }
+  } catch (err) { busy(false); status("Could not decode file: " + esc(err.message)); }
 }
 
 $("file").onchange = () => $("file").files[0] && transcribeFile($("file").files[0]);
+
+// ============================================================
+// Drag and Drop with visual feedback
+// ============================================================
+
+let dragCounter = 0;
+
+document.addEventListener("dragenter", ev => {
+  ev.preventDefault();
+  dragCounter++;
+  $("dropOverlay").classList.add("visible");
+});
+
+document.addEventListener("dragleave", ev => {
+  ev.preventDefault();
+  dragCounter--;
+  if (dragCounter <= 0) {
+    dragCounter = 0;
+    $("dropOverlay").classList.remove("visible");
+  }
+});
+
 document.addEventListener("dragover", ev => ev.preventDefault());
-document.addEventListener("drop", ev => { ev.preventDefault(); if (ev.dataTransfer.files[0]) transcribeFile(ev.dataTransfer.files[0]); });
-$("clear").onclick = clearText;
+
+document.addEventListener("drop", ev => {
+  ev.preventDefault();
+  dragCounter = 0;
+  $("dropOverlay").classList.remove("visible");
+  if (ev.dataTransfer.files[0]) transcribeFile(ev.dataTransfer.files[0]);
+});
+
+// ============================================================
+// Clear and Copy
+// ============================================================
+
+$("clear").onclick = () => {
+  const hasText = frozen.length > 0 || openW.length > 0;
+  if (!hasText) return;
+  clearText();
+  status("Transcript cleared.");
+};
 
 $("copy").onclick = () => {
   const text = paras.map(p => p.map(w => w.text).join(" ")).filter(s => s.trim()).join("\n\n");
   if (!text) return;
   navigator.clipboard.writeText(text).then(() => {
     const btn = $("copy");
-    btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>';
+    btn.classList.add("copied");
+    btn.querySelector(".btn-label").textContent = "Copied";
+    btn.querySelector("svg").innerHTML = '<path d="M20 6L9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2"/>';
+    status("Transcript copied to clipboard.");
     setTimeout(() => {
-      btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>';
-    }, 1500);
+      btn.classList.remove("copied");
+      btn.querySelector(".btn-label").textContent = "Copy";
+      btn.querySelector("svg").innerHTML = '<rect x="9" y="9" width="13" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" fill="none" stroke="currentColor" stroke-width="2"/>';
+    }, 2000);
   });
 };
+
+// ============================================================
+// Save
+// ============================================================
+
+$("save").onclick = () => {
+  const a = document.createElement("a"), d = new Date();
+  a.href = URL.createObjectURL(wav(recAudio));
+  a.download = `voice-to-text-${d.toISOString().slice(0, 19).replace(/[T:]/g, "-")}.wav`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+// ============================================================
+// Playback word click
+// ============================================================
 
 $("out").addEventListener("click", ev => {
   const w = ev.target.closest(".w.click"); if (!w) return;
@@ -526,7 +637,6 @@ $("player").addEventListener("timeupdate", () => {
 // Boot
 // ============================================================
 
-// Register service worker for COOP/COEP headers (needed on static hosts like GitHub Pages)
 if (!self.crossOriginIsolated && window.isSecureContext && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("public/sw.js").then(() => navigator.serviceWorker.ready).then(() => {
     let tried = false;
